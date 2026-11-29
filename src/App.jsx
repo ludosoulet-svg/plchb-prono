@@ -2030,7 +2030,7 @@ export default function App() {
                             style={{ fontFamily: "Oswald, sans-serif", color: row.eligible ? COLORS.ink : "#6B7280" }}
                             className="text-lg font-semibold tabular-nums"
                           >
-                            {row.ratio.toFixed(2)}
+                            {row.ratio.toFixed(3)}
                           </span>
                           <span style={{ color: "#6B7280", fontSize: "0.7em" }} className="ml-1">
                             pts/match
