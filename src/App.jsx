@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Trophy, Plus, Lock, Shield, Check, X, ChevronRight, Users, Eye, EyeOff, Pencil, LogOut, Download, Crown, Send, Clock } from "lucide-react";
+import { Trophy, Plus, Lock, Shield, Check, X, ChevronRight, Users, Eye, EyeOff, Pencil, LogOut, Download, Crown, Send, Clock, Home, Star, Flame, Heart } from "lucide-react";
 import { supabase } from "./supabaseClient";
 
 const CLUB_LOGO = "/club-logo.png";
@@ -55,7 +55,7 @@ async function subscribeToPush(username) {
 }
 
 const FONTS = `
-@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=Karla:wght@400;500;700&display=swap');
 
 @media print {
   body * { visibility: hidden; }
@@ -238,7 +238,7 @@ export default function App() {
   const [checkingUser, setCheckingUser] = useState(false);
   const [matches, setMatches] = useState([]);
   const [predictions, setPredictions] = useState({}); // key `${matchId}__${user}` -> {h,a}
-  const [tab, setTab] = useState("matches");
+  const [tab, setTab] = useState("home");
   const [loading, setLoading] = useState(true);
   const [adminOn, setAdminOn] = useState(false);
   const [adminInput, setAdminInput] = useState("");
@@ -276,7 +276,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (tab === "admin" && !showAdminTab) setTab("matches");
+    if (tab === "admin" && !showAdminTab) setTab("home");
   }, [tab, showAdminTab]);
 
   // Annonce du challenge : affichée à chaque ouverture de l'appli (une fois les matchs chargés),
@@ -772,7 +772,7 @@ export default function App() {
     setPinError("");
     localStorage.removeItem(`${NS}:showAdminTab`);
     setShowAdminTab(false);
-    if (tab === "admin") setTab("matches");
+    setTab("home"); // la prochaine connexion s'ouvre sur l'Accueil
   };
 
   const [addMatchError, setAddMatchError] = useState(false);
@@ -1291,13 +1291,14 @@ export default function App() {
       {/* tabs */}
       {(() => {
         const tabs = [
+          ["home", "Accueil"],
           ["matches", "Matchs"],
           ["leaderboard", "Classement"],
           ["messages", "Messages"],
           ...(showAdminTab ? [["admin", "Admin"]] : []),
         ];
         return (
-          <div className="grid px-4 pt-3 gap-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          <div className={`grid pt-3 gap-1 ${tabs.length > 4 ? "px-2 sm:px-4" : "px-4"}`} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
             {tabs.map(([key, label]) => (
               <button
                 key={key}
@@ -1308,9 +1309,16 @@ export default function App() {
                   border: tab === key ? "none" : `1px solid ${COLORS.line}`,
                   boxShadow: tab === key ? "0 2px 6px rgba(255,212,0,0.3)" : "none",
                 }}
-                className="relative rounded py-2 text-xs sm:text-sm font-medium"
+                className={`relative rounded py-2 ${tabs.length > 4 ? "text-[11px]" : "text-xs"} sm:text-sm font-medium`}
               >
-                {label}
+                {key === "home" ? (
+                  <span className="flex items-center justify-center gap-1">
+                    <Home size={13} strokeWidth={1.75} aria-hidden="true" />
+                    {label}
+                  </span>
+                ) : (
+                  label
+                )}
                 {key === "messages" && newMessagesCount > 0 && tab !== "messages" && (
                   <span
                     style={{ background: COLORS.red, color: COLORS.paper }}
@@ -1326,6 +1334,17 @@ export default function App() {
       })()}
 
       <div className={`p-4 space-y-4 ${showShopBanner ? "pb-40" : "pb-4"}`}>
+        {tab === "home" && (
+          <HomeTab
+            username={username}
+            matches={matches}
+            predictions={predictions}
+            leaderboard={leaderboard}
+            now={now}
+            onShowLeaderboard={() => setTab("leaderboard")}
+          />
+        )}
+
         {tab === "matches" && (
           <>
             <NotifBanner username={username} />
@@ -2616,6 +2635,503 @@ function FinishedCard({ match, predictions, username }) {
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+/* ---------- Onglet Accueil ---------- */
+
+const HOME_TITLE_FONT = "'Barlow Condensed', Oswald, sans-serif";
+const HOME_BODY_FONT = "Karla, Inter, sans-serif";
+const HOME_MONO_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const AVATAR_COLORS = ["#3D8BDB", "#33A554", "#E2574C", "#8E6CD1", "#C77A1F", "#1F9E94", "#C2528B"];
+const ACTIVITY_LIMIT = 15;
+
+// Niveaux du profil, selon le nombre de pronostics joués.
+const PROFILE_LEVELS = [
+  { min: 0, name: "Débutant" },
+  { min: 20, name: "Supporter" },
+  { min: 50, name: "Supporter confirmé" },
+  { min: 100, name: "Expert du vestiaire" },
+  { min: 200, name: "Légende du vestiaire" },
+];
+
+// Lundi (00:00) de la semaine lundi → dimanche contenant la date.
+function weekStart(iso) {
+  const d = new Date(iso);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+function computeProfileStats(matches, predictions, username, now) {
+  const myPred = (m) => predictions[`${m.id}__${username}`];
+  const weeks = new Map(); // lundi -> matchs de la semaine
+  let played = 0;
+  matches.forEach((m) => {
+    const key = weekStart(m.date);
+    if (!weeks.has(key)) weeks.set(key, []);
+    weeks.get(key).push(m);
+    if (myPred(m)) played += 1;
+  });
+
+  // Série : semaines complètes en remontant depuis la plus récente. Une semaine dont les matchs
+  // manquants n'ont pas commencé peut encore être complétée : elle ne compte pas et ne coupe pas.
+  let streak = 0;
+  for (const key of [...weeks.keys()].sort((a, b) => b - a)) {
+    const list = weeks.get(key);
+    if (list.every(myPred)) streak += 1;
+    else if (list.some((m) => !myPred(m) && (m.status === "finished" || now >= new Date(m.date)))) break;
+  }
+
+  const flawlessWeek = [...weeks.values()].some((list) => {
+    const mine = list.filter(myPred);
+    return (
+      mine.length > 0 &&
+      mine.every((m) => m.status === "finished" && myPred(m).h === m.scoreH && myPred(m).a === m.scoreA)
+    );
+  });
+
+  return { played, streak, flawlessWeek };
+}
+
+function fmtRelative(iso, now) {
+  const minutes = Math.floor((now - new Date(iso)) / 60000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1440) return `il y a ${Math.floor(minutes / 60)}h`;
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+// Relance `load` à l'affichage du composant et à chaque retour sur l'appli.
+function useLoadOnFocus(load) {
+  useEffect(() => {
+    load();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+}
+
+function Avatar({ name, size = 32, colored = false }) {
+  const letters =
+    name
+      .split(/[\s-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase() || "?";
+  const hash = [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0);
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        fontSize: size * 0.38,
+        fontFamily: HOME_TITLE_FONT,
+        background: colored ? AVATAR_COLORS[hash % AVATAR_COLORS.length] : COLORS.ink,
+        color: colored ? "#FFFFFF" : COLORS.amber,
+        border: colored ? "none" : `2px solid ${COLORS.amber}`,
+      }}
+      className="rounded-full shrink-0 flex items-center justify-center font-bold"
+    >
+      {letters}
+    </div>
+  );
+}
+
+function HomeCard({ title, aside, background = COLORS.ink2, children }) {
+  return (
+    <section style={{ background, border: `1px solid ${COLORS.line}`, boxShadow: CARD_SHADOW }} className="rounded p-4">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2
+          style={{ fontFamily: HOME_TITLE_FONT, color: COLORS.amber, letterSpacing: "0.06em" }}
+          className="text-base font-bold uppercase leading-none"
+        >
+          {title}
+        </h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function HomeNote({ children }) {
+  return (
+    <p style={{ color: COLORS.paperDim }} className="text-sm">
+      {children}
+    </p>
+  );
+}
+
+// Carte du prochain match, avec le sondage "Qui gagne ?".
+function NextMatchCard({ match, now, username }) {
+  const [votes, setVotes] = useState(null); // null tant que les votes ne sont pas chargés
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const requestRef = useRef(0);
+
+  const loadVotes = useCallback(async () => {
+    const request = ++requestRef.current;
+    const { data, error: readError } = await supabase.from("match_polls").select("username, choice").eq("match_id", match.id);
+    if (request !== requestRef.current) return; // réponse dépassée par une lecture ou un vote plus récent
+    if (readError) {
+      setError("Sondage indisponible pour le moment.");
+      return;
+    }
+    setError("");
+    setVotes(data || []);
+  }, [match.id]);
+
+  useLoadOnFocus(loadVotes);
+
+  const vote = async (choice) => {
+    if (saving || new Date() >= new Date(match.date)) return;
+    setSaving(true);
+    setError("");
+    requestRef.current += 1; // ignore les lectures parties avant le vote
+    const { error: writeError } = await supabase
+      .from("match_polls")
+      .upsert({ match_id: match.id, username, choice }, { onConflict: "match_id,username" });
+    if (writeError) {
+      setError("Vote non enregistré, réessaie.");
+    } else {
+      setVotes((prev) => [...(prev || []).filter((v) => v.username !== username), { username, choice }]);
+      await loadVotes();
+    }
+    setSaving(false);
+  };
+
+  const totalMinutes = Math.max(0, Math.floor((new Date(match.date) - now) / 60000));
+  const countdown = [
+    ["jours", Math.floor(totalMinutes / 1440)],
+    ["heures", Math.floor((totalMinutes % 1440) / 60)],
+    ["minutes", totalMinutes % 60],
+  ];
+  const myVote = votes?.find((v) => v.username === username)?.choice;
+  const total = votes?.length || 0;
+  const homePct = total ? Math.round((votes.filter((v) => v.choice === "home").length / total) * 100) : 0;
+  const sides = [
+    { key: "home", name: match.home, pct: homePct },
+    { key: "away", name: match.away, pct: total ? 100 - homePct : 0 },
+  ];
+
+  return (
+    <HomeCard title="Prochain match" background={COLORS.ink} aside={<CategoryBadge category={match.category} />}>
+      <div style={{ fontFamily: HOME_TITLE_FONT }} className="text-xl font-bold uppercase leading-tight text-center text-white">
+        {match.home} <span style={{ color: COLORS.amber }}>vs</span> {match.away}
+      </div>
+      <div style={{ color: COLORS.paperDim }} className="text-xs text-center mt-1">
+        {fmtDate(match.date)}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 mt-3">
+        {countdown.map(([label, value]) => (
+          <div key={label} style={{ background: COLORS.ink2, border: `1px solid ${COLORS.line}` }} className="rounded py-2 text-center">
+            <div style={{ fontFamily: HOME_MONO_FONT, color: COLORS.amber }} className="text-2xl font-bold tabular-nums">
+              {String(value).padStart(2, "0")}
+            </div>
+            <div style={{ color: COLORS.paperDim }} className="text-[10px] uppercase">
+              {label}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ borderTop: `1px solid ${COLORS.line}` }} className="mt-4 pt-3">
+        <div style={{ fontFamily: HOME_TITLE_FONT, letterSpacing: "0.06em" }} className="text-sm font-bold uppercase text-white mb-2">
+          Qui gagne ?
+        </div>
+
+        {votes === null && !error && <HomeNote>Chargement du sondage…</HomeNote>}
+
+        {votes !== null && !myVote && (
+          <div className="grid grid-cols-2 gap-2">
+            {sides.map((side) => (
+              <button
+                key={side.key}
+                onClick={() => vote(side.key)}
+                disabled={saving}
+                style={{ background: COLORS.amber, color: COLORS.ink, boxShadow: AMBER_SHADOW, opacity: saving ? 0.6 : 1 }}
+                className="rounded py-2 px-2 text-sm font-bold break-words active:scale-95"
+              >
+                {side.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {votes !== null && myVote && (
+          <div className="space-y-2">
+            {sides.map((side) => (
+              <div key={side.key}>
+                <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
+                  <span className="text-white">
+                    {side.name}
+                    {myVote === side.key && <span style={{ color: COLORS.amber }}> · ton vote</span>}
+                  </span>
+                  <span style={{ fontFamily: HOME_MONO_FONT }} className="tabular-nums text-white">
+                    {side.pct}%
+                  </span>
+                </div>
+                <div style={{ background: COLORS.line }} className="h-2 rounded-full overflow-hidden">
+                  <div
+                    style={{ width: `${side.pct}%`, background: myVote === side.key ? COLORS.amber : COLORS.paperDim }}
+                    className="h-full rounded-full transition-all duration-500"
+                  />
+                </div>
+              </div>
+            ))}
+            <div style={{ color: COLORS.paperDim }} className="text-xs">
+              {total} licencié{total > 1 ? "s ont" : " a"} voté
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" style={{ color: COLORS.amber }} className="text-xs font-semibold mt-2">
+            {error}
+          </div>
+        )}
+      </div>
+    </HomeCard>
+  );
+}
+
+function ProfileCard({ username, played, streak }) {
+  const levelIndex = PROFILE_LEVELS.reduce((found, level, i) => (played >= level.min ? i : found), 0);
+  const level = PROFILE_LEVELS[levelIndex];
+  const next = PROFILE_LEVELS[levelIndex + 1];
+  const progress = next ? Math.round(((played - level.min) / (next.min - level.min)) * 100) : 100;
+
+  return (
+    <HomeCard title="Mon profil">
+      <div className="flex items-center gap-3">
+        <Avatar name={username} size={48} />
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-bold text-white truncate">{username}</div>
+          <div style={{ color: COLORS.amber }} className="text-xs flex items-center gap-1">
+            <Star size={13} strokeWidth={1.5} aria-hidden="true" /> {level.name}
+          </div>
+        </div>
+        <div
+          style={{ border: `1px solid ${COLORS.amber}`, color: COLORS.amber }}
+          className="shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+        >
+          <Flame size={13} strokeWidth={1.5} aria-hidden="true" /> série de {streak}
+        </div>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Progression vers le niveau suivant"
+        aria-valuenow={progress}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        style={{ background: COLORS.line }}
+        className="h-2 rounded-full overflow-hidden mt-3"
+      >
+        <div style={{ width: `${progress}%`, background: COLORS.amber }} className="h-full rounded-full" />
+      </div>
+      <div style={{ color: COLORS.paperDim }} className="text-xs mt-1.5">
+        {played} pronostic{played > 1 ? "s" : ""} joué{played > 1 ? "s" : ""} ·{" "}
+        {next ? `${next.min - played} avant ${next.name}` : "niveau maximum atteint"}
+      </div>
+    </HomeCard>
+  );
+}
+
+function BadgesCard({ badges }) {
+  return (
+    <HomeCard
+      title="Mes badges"
+      aside={
+        <span style={{ fontFamily: HOME_MONO_FONT, color: COLORS.paperDim }} className="text-xs tabular-nums">
+          {badges.filter((b) => b.unlocked).length}/{badges.length}
+        </span>
+      }
+    >
+      <ul className="flex gap-3 overflow-x-auto pb-1">
+        {badges.map(({ label, unlocked, Icon, text }) => {
+          const glyphColor = unlocked ? COLORS.ink : COLORS.paperDim;
+          return (
+            <li key={label} style={{ opacity: unlocked ? 1 : 0.45 }} className="w-20 shrink-0 flex flex-col items-center text-center">
+              <div style={{ position: "relative", width: 52, height: 52 }}>
+                <Shield
+                  size={52}
+                  strokeWidth={1}
+                  color={unlocked ? COLORS.amber : COLORS.paperDim}
+                  fill={unlocked ? COLORS.amber : "none"}
+                  aria-hidden="true"
+                />
+                <span style={{ color: glyphColor }} className="absolute inset-0 flex items-center justify-center pb-1">
+                  {Icon ? (
+                    <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <span style={{ fontFamily: HOME_MONO_FONT }} className="text-[13px] font-bold">
+                      {text}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div style={{ color: unlocked ? "#FFFFFF" : COLORS.paperDim }} className="text-[11px] leading-tight mt-1">
+                {label}
+                <span className="sr-only">{unlocked ? " : débloqué" : " : verrouillé"}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </HomeCard>
+  );
+}
+
+// Top 3 du classement saison, plus la ligne du licencié s'il n'y figure pas.
+function LeaderboardPreview({ leaderboard, username, onShowAll }) {
+  const myIndex = leaderboard.findIndex((row) => row.user === username);
+  const rows = leaderboard.slice(0, 3).map((row, i) => ({ row, i }));
+  if (myIndex >= 3) rows.push({ row: leaderboard[myIndex], i: myIndex });
+
+  return (
+    <HomeCard
+      title="Classement saison"
+      aside={
+        <button onClick={onShowAll} style={{ color: COLORS.amber }} className="text-xs font-semibold underline">
+          Voir tout
+        </button>
+      }
+    >
+      {leaderboard.length === 0 ? (
+        <HomeNote>Le classement apparaîtra dès qu'un match sera terminé et pronostiqué.</HomeNote>
+      ) : (
+        <ol className="space-y-1">
+          {rows.map(({ row, i }) => {
+            const mine = row.user === username;
+            const missing = SEASON_MIN_PLAYED - row.played;
+            return (
+              <li
+                key={row.user}
+                style={{ background: mine ? COLORS.paper : COLORS.ink, color: mine ? COLORS.ink : "#FFFFFF" }}
+                className="rounded px-3 py-2 flex items-center gap-3"
+              >
+                <span style={{ fontFamily: HOME_MONO_FONT }} className="w-6 text-center text-sm font-bold tabular-nums">
+                  {row.eligible ? i + 1 : "—"}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium truncate">{row.user}</span>
+                  {mine && !row.eligible && (
+                    <span className="block text-[11px]">
+                      Il manque {missing} match{missing > 1 ? "s" : ""} avant d'être classé
+                    </span>
+                  )}
+                </span>
+                <span style={{ fontFamily: HOME_MONO_FONT }} className="text-sm font-bold tabular-nums whitespace-nowrap">
+                  {row.ratio.toFixed(3)}
+                  <span className="text-[10px] font-normal ml-1">pts/match</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {leaderboard.length > 0 && myIndex < 0 && (
+        <div className="mt-2">
+          <HomeNote>Tu entreras au classement après ton premier match pronostiqué et terminé.</HomeNote>
+        </div>
+      )}
+    </HomeCard>
+  );
+}
+
+// Derniers pronostics de tous les licenciés (sans dévoiler les scores pariés).
+function ActivityFeed({ matches, now }) {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("predictions")
+      .select("match_id, username, updated_at")
+      .order("updated_at", { ascending: false })
+      .limit(ACTIVITY_LIMIT);
+    setFailed(Boolean(error));
+    if (!error) setRows(data || []);
+  }, []);
+
+  useLoadOnFocus(load);
+
+  const matchById = new Map(matches.map((m) => [m.id, m]));
+  const items = (rows || []).filter((row) => matchById.has(row.match_id));
+
+  return (
+    <HomeCard title="Activité du vestiaire">
+      {rows === null ? (
+        <HomeNote>{failed ? "Activité indisponible pour le moment." : "Chargement…"}</HomeNote>
+      ) : items.length === 0 ? (
+        <HomeNote>Aucun pronostic pour l'instant.</HomeNote>
+      ) : (
+        <ul className="space-y-3">
+          {items.map((row) => {
+            const match = matchById.get(row.match_id);
+            return (
+              <li key={`${row.match_id}__${row.username}`} className="flex items-start gap-3">
+                <Avatar name={row.username} colored />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-white leading-snug break-words">
+                    <span style={{ color: COLORS.amber }} className="font-bold">
+                      {row.username}
+                    </span>{" "}
+                    a pronostiqué {match.category} {match.home} vs {match.away}
+                  </div>
+                  <div style={{ color: COLORS.paperDim }} className="text-[11px]">
+                    {fmtRelative(row.updated_at, now)}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </HomeCard>
+  );
+}
+
+function HomeTab({ username, matches, predictions, leaderboard, now, onShowLeaderboard }) {
+  // Les matchs arrivent triés par date : le premier à venir est le prochain.
+  const nextMatch = matches.find((m) => m.status === "upcoming" && new Date(m.date) > now);
+  const { played, streak, flawlessWeek } = useMemo(
+    () => computeProfileStats(matches, predictions, username, now),
+    [matches, predictions, username, now]
+  );
+  const myIndex = leaderboard.findIndex((row) => row.user === username);
+  const rank = myIndex >= 0 && leaderboard[myIndex].eligible ? myIndex + 1 : 0;
+
+  const badges = [
+    { label: "Fidèle du vestiaire", unlocked: played >= 50, Icon: Heart },
+    { label: "Sans faute week-end", unlocked: flawlessWeek, Icon: Check },
+    { label: "Série de 5", unlocked: streak >= 5, Icon: Flame },
+    { label: "Top 3 saison", unlocked: rank >= 1 && rank <= 3, Icon: Trophy },
+    { label: "100 pronostics", unlocked: played >= 100, text: "100" },
+    { label: "Champion saison", unlocked: rank === 1, Icon: Crown },
+  ];
+
+  return (
+    <div style={{ fontFamily: HOME_BODY_FONT }} className="space-y-4 max-w-xl mx-auto">
+      {nextMatch ? (
+        <NextMatchCard key={nextMatch.id} match={nextMatch} now={now} username={username} />
+      ) : (
+        <HomeCard title="Prochain match" background={COLORS.ink}>
+          <HomeNote>Aucun match à venir pour l'instant.</HomeNote>
+        </HomeCard>
+      )}
+      <ProfileCard username={username} played={played} streak={streak} />
+      <BadgesCard badges={badges} />
+      <LeaderboardPreview leaderboard={leaderboard} username={username} onShowAll={onShowLeaderboard} />
+      <ActivityFeed matches={matches} now={now} />
     </div>
   );
 }
