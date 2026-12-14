@@ -1135,7 +1135,7 @@ export default function App() {
       <div
         style={{
           background: BG_GRADIENT,
-          height: `calc(100dvh - ${showShopBanner ? 136 : 82}px)`,
+          height: `calc(100dvh - ${showShopBanner ? 136 : 82}px - env(safe-area-inset-bottom))`,
           overflowY: "auto",
           marginTop: 57,
           fontFamily: "Inter, sans-serif",
@@ -1237,7 +1237,7 @@ export default function App() {
 
         <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 45 }}>
           <div
-            style={{ background: COLORS.ink, display: "flex", justifyContent: "flex-end", paddingRight: 12, paddingBottom: 4 }}
+            style={{ background: COLORS.ink, display: "flex", justifyContent: "flex-end", paddingRight: 12, paddingBottom: showShopBanner ? 4 : "calc(4px + env(safe-area-inset-bottom))" }}
           >
             <img src="/ludo-signature-tag.png" alt="" style={{ height: 21, objectFit: "contain" }} />
           </div>
@@ -1246,8 +1246,8 @@ export default function App() {
               href="https://www.helloasso.com/associations/plaisir-les-clayes-handball/boutiques/boutique-plaisir-les-clayes-hb"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ background: COLORS.amber, borderTop: `1px solid ${COLORS.line}` }}
-              className="flex items-center justify-center py-3.5"
+              style={{ background: COLORS.amber, borderTop: `1px solid ${COLORS.line}`, paddingBottom: "calc(0.875rem + env(safe-area-inset-bottom))" }}
+              className="flex items-center justify-center pt-3.5"
             >
               <span style={{ fontFamily: "Oswald, sans-serif", color: COLORS.ink, letterSpacing: "0.04em" }} className="text-sm font-semibold uppercase">
                 Ici, votre boutique du club
@@ -1260,7 +1260,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ background: BG_GRADIENT, minHeight: "100vh", fontFamily: "Inter, sans-serif", paddingTop: 57 }}>
+    <div style={{ background: BG_GRADIENT, minHeight: "100vh", fontFamily: "Inter, sans-serif", paddingTop: 57, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}>
       <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 4, background: COLORS.amber, zIndex: 50 }} />
       <HandExpertBanner />
       <div style={{ position: "fixed", top: 53, left: 0, right: 0, height: 4, background: COLORS.amber, zIndex: 50 }} />
@@ -1273,12 +1273,12 @@ export default function App() {
           <div className="flex flex-col items-center gap-1">
             <div style={{ color: COLORS.amber }} className="text-lg font-bold">
               {username}
-              {myRank > 0 && <span className="text-[0.5em] font-normal ml-1">({myRank}e)</span>}
+              {myRank > 0 && <span className="text-[11px] font-normal ml-1">({myRank}e)</span>}
             </div>
             <button
               onClick={logout}
               style={{ color: COLORS.amber, border: `1px solid ${COLORS.amber}` }}
-              className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
+              className="relative flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full after:absolute after:inset-x-0 after:-inset-y-[9px] after:content-['']"
             >
               <LogOut size={14} />
               Déconnexion
@@ -1298,7 +1298,7 @@ export default function App() {
           ...(showAdminTab ? [["admin", "Admin"]] : []),
         ];
         return (
-          <div className={`grid pt-3 gap-1 ${tabs.length > 4 ? "px-2 sm:px-4" : "px-4"}`} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          <div className={`grid pt-3 gap-1 ${tabs.length > 4 ? "px-2 sm:px-4" : "px-4"}`} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(max-content, 1fr))` }}>
             {tabs.map(([key, label]) => (
               <button
                 key={key}
@@ -1309,10 +1309,10 @@ export default function App() {
                   border: tab === key ? "none" : `1px solid ${COLORS.line}`,
                   boxShadow: tab === key ? "0 2px 6px rgba(255,212,0,0.3)" : "none",
                 }}
-                className={`relative rounded py-2 ${tabs.length > 4 ? "text-[11px]" : "text-xs"} sm:text-sm font-medium`}
+                className={`relative min-h-[44px] rounded py-2 ${tabs.length > 4 ? "text-[11px]" : "text-xs"} sm:text-sm font-medium`}
               >
                 {key === "home" ? (
-                  <span className="flex items-center justify-center gap-1">
+                  <span className={`flex items-center justify-center ${tabs.length > 4 ? "flex-col sm:flex-row sm:gap-1" : "gap-1"}`}>
                     <Home size={13} strokeWidth={1.75} aria-hidden="true" />
                     {label}
                   </span>
@@ -1322,7 +1322,7 @@ export default function App() {
                 {key === "messages" && newMessagesCount > 0 && tab !== "messages" && (
                   <span
                     style={{ background: COLORS.red, color: COLORS.paper }}
-                    className="absolute -top-1 -right-1 h-4 min-w-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center"
+                    className="absolute -top-1 -right-1 h-[18px] min-w-[18px] px-1 rounded-full text-[11px] font-bold flex items-center justify-center"
                   >
                     {newMessagesCount}
                   </span>
@@ -1333,7 +1333,7 @@ export default function App() {
         );
       })()}
 
-      <div className={`p-4 space-y-4 ${showShopBanner ? "pb-40" : "pb-4"}`}>
+      <div className="p-4 space-y-4" style={{ paddingBottom: `calc(${showShopBanner ? "10rem" : "1rem"} + env(safe-area-inset-bottom))` }}>
         {tab === "home" && (
           <HomeTab
             username={username}
@@ -2085,8 +2085,8 @@ export default function App() {
           href="https://www.helloasso.com/associations/plaisir-les-clayes-handball/boutiques/boutique-plaisir-les-clayes-hb"
           target="_blank"
           rel="noopener noreferrer"
-          style={{ background: COLORS.amber, borderTop: `1px solid ${COLORS.line}` }}
-          className="fixed bottom-0 left-0 right-0 flex items-center justify-center py-3.5"
+          style={{ background: COLORS.amber, borderTop: `1px solid ${COLORS.line}`, paddingBottom: "calc(0.875rem + env(safe-area-inset-bottom))" }}
+          className="fixed bottom-0 left-0 right-0 flex items-center justify-center pt-3.5"
         >
           <span style={{ fontFamily: "Oswald, sans-serif", color: COLORS.ink, letterSpacing: "0.04em" }} className="text-sm font-semibold uppercase">
             Ici, votre boutique du club
@@ -2290,7 +2290,7 @@ function HandExpertBanner() {
       style={{ position: "fixed", top: 4, left: 0, right: 0, background: COLORS.paper, borderBottom: `1px solid ${COLORS.line}`, zIndex: 49 }}
       className="flex items-center justify-center py-1.5"
     >
-      <a href="https://www.hand-expert.fr" target="_blank" rel="noopener noreferrer">
+      <a href="https://www.hand-expert.fr" target="_blank" rel="noopener noreferrer" className="block py-1 -my-1">
         <img src={HAND_EXPERT_LOGO} alt="Hand Expert" className="h-9 object-contain" />
       </a>
     </div>
@@ -2539,7 +2539,7 @@ function CategoryBadge({ category }) {
         fontFamily: "Oswald, sans-serif",
         letterSpacing: "0.04em",
       }}
-      className="text-[10px] uppercase px-2 py-0.5 rounded-full"
+      className="text-[11px] uppercase px-2 py-0.5 rounded-full"
     >
       {category}
     </span>
@@ -2746,8 +2746,8 @@ function Avatar({ name, size = 32, colored = false }) {
 
 function HomeCard({ title, aside, background = COLORS.ink2, children }) {
   return (
-    <section style={{ background, border: `1px solid ${COLORS.line}`, boxShadow: CARD_SHADOW }} className="rounded p-4">
-      <div className="flex items-center justify-between gap-2 mb-3">
+    <section style={{ background, border: `1px solid ${COLORS.line}`, boxShadow: CARD_SHADOW }} className="rounded p-4 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h2
           style={{ fontFamily: HOME_TITLE_FONT, color: COLORS.amber, letterSpacing: "0.06em" }}
           className="text-base font-bold uppercase leading-none"
@@ -2823,20 +2823,26 @@ function NextMatchCard({ match, now, username }) {
 
   return (
     <HomeCard title="Prochain match" background={COLORS.ink} aside={<CategoryBadge category={match.category} />}>
-      <div style={{ fontFamily: HOME_TITLE_FONT }} className="text-xl font-bold uppercase leading-tight text-center text-white">
+      <div
+        style={{ fontFamily: HOME_TITLE_FONT, fontSize: "clamp(1.125rem, 5.5vw, 1.25rem)" }}
+        className="font-bold uppercase leading-tight text-center text-white [overflow-wrap:anywhere]"
+      >
         {match.home} <span style={{ color: COLORS.amber }}>vs</span> {match.away}
       </div>
       <div style={{ color: COLORS.paperDim }} className="text-xs text-center mt-1">
         {fmtDate(match.date)}
       </div>
 
-      <div className="grid grid-cols-3 gap-2 mt-3">
+      <div className="flex gap-2 mt-3">
         {countdown.map(([label, value]) => (
-          <div key={label} style={{ background: COLORS.ink2, border: `1px solid ${COLORS.line}` }} className="rounded py-2 text-center">
-            <div style={{ fontFamily: HOME_MONO_FONT, color: COLORS.amber }} className="text-2xl font-bold tabular-nums">
+          <div key={label} style={{ background: COLORS.ink2, border: `1px solid ${COLORS.line}` }} className="flex-1 min-w-0 rounded py-2 text-center">
+            <div
+              style={{ fontFamily: HOME_MONO_FONT, color: COLORS.amber, fontSize: "clamp(1.25rem, 7vw, 1.5rem)" }}
+              className="font-bold leading-tight tabular-nums"
+            >
               {String(value).padStart(2, "0")}
             </div>
-            <div style={{ color: COLORS.paperDim }} className="text-[10px] uppercase">
+            <div style={{ color: COLORS.paperDim, fontSize: "clamp(0.6875rem, 3vw, 0.75rem)" }} className="uppercase">
               {label}
             </div>
           </div>
@@ -2851,14 +2857,14 @@ function NextMatchCard({ match, now, username }) {
         {votes === null && !error && <HomeNote>Chargement du sondage…</HomeNote>}
 
         {votes !== null && !myVote && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             {sides.map((side) => (
               <button
                 key={side.key}
                 onClick={() => vote(side.key)}
                 disabled={saving}
                 style={{ background: COLORS.amber, color: COLORS.ink, boxShadow: AMBER_SHADOW, opacity: saving ? 0.6 : 1 }}
-                className="rounded py-2 px-2 text-sm font-bold break-words active:scale-95"
+                className="min-h-[44px] sm:flex-1 min-w-0 rounded py-2 px-3 text-sm font-bold [overflow-wrap:anywhere] active:scale-95"
               >
                 {side.name}
               </button>
@@ -2871,11 +2877,11 @@ function NextMatchCard({ match, now, username }) {
             {sides.map((side) => (
               <div key={side.key}>
                 <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
-                  <span className="text-white">
+                  <span className="min-w-0 text-white [overflow-wrap:anywhere]">
                     {side.name}
                     {myVote === side.key && <span style={{ color: COLORS.amber }}> · ton vote</span>}
                   </span>
-                  <span style={{ fontFamily: HOME_MONO_FONT }} className="tabular-nums text-white">
+                  <span style={{ fontFamily: HOME_MONO_FONT }} className="shrink-0 tabular-nums text-white">
                     {side.pct}%
                   </span>
                 </div>
@@ -2911,17 +2917,17 @@ function ProfileCard({ username, played, streak }) {
 
   return (
     <HomeCard title="Mon profil">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name={username} size={48} />
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-bold text-white truncate">{username}</div>
+        <div className="flex-1 min-w-[8rem]">
+          <div className="text-sm font-bold text-white [overflow-wrap:anywhere]">{username}</div>
           <div style={{ color: COLORS.amber }} className="text-xs flex items-center gap-1">
             <Star size={13} strokeWidth={1.5} aria-hidden="true" /> {level.name}
           </div>
         </div>
         <div
           style={{ border: `1px solid ${COLORS.amber}`, color: COLORS.amber }}
-          className="shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+          className="shrink-0 whitespace-nowrap flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
         >
           <Flame size={13} strokeWidth={1.5} aria-hidden="true" /> série de {streak}
         </div>
@@ -2955,11 +2961,11 @@ function BadgesCard({ badges }) {
         </span>
       }
     >
-      <ul className="flex gap-3 overflow-x-auto pb-1">
+      <ul className="flex gap-3 max-w-full overflow-x-auto overscroll-x-contain pb-1">
         {badges.map(({ label, unlocked, Icon, text }) => {
           const glyphColor = unlocked ? COLORS.ink : COLORS.paperDim;
           return (
-            <li key={label} style={{ opacity: unlocked ? 1 : 0.45 }} className="w-20 shrink-0 flex flex-col items-center text-center">
+            <li key={label} style={{ opacity: unlocked ? 1 : 0.45 }} className="relative w-20 shrink-0 flex flex-col items-center text-center">
               <div style={{ position: "relative", width: 52, height: 52 }}>
                 <Shield
                   size={52}
@@ -3000,7 +3006,7 @@ function LeaderboardPreview({ leaderboard, username, onShowAll }) {
     <HomeCard
       title="Classement saison"
       aside={
-        <button onClick={onShowAll} style={{ color: COLORS.amber }} className="text-xs font-semibold underline">
+        <button onClick={onShowAll} style={{ color: COLORS.amber }} className="min-h-[44px] -my-3 -mr-2 px-2 text-xs font-semibold underline">
           Voir tout
         </button>
       }
@@ -3029,9 +3035,9 @@ function LeaderboardPreview({ leaderboard, username, onShowAll }) {
                     </span>
                   )}
                 </span>
-                <span style={{ fontFamily: HOME_MONO_FONT }} className="text-sm font-bold tabular-nums whitespace-nowrap">
+                <span style={{ fontFamily: HOME_MONO_FONT }} className="shrink-0 text-right leading-tight text-sm font-bold tabular-nums whitespace-nowrap">
                   {row.ratio.toFixed(3)}
-                  <span className="text-[10px] font-normal ml-1">pts/match</span>
+                  <span className="block text-[11px] font-normal">pts/match</span>
                 </span>
               </li>
             );
@@ -3081,7 +3087,7 @@ function ActivityFeed({ matches, now }) {
               <li key={`${row.match_id}__${row.username}`} className="flex items-start gap-3">
                 <Avatar name={row.username} colored />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm text-white leading-snug break-words">
+                  <div className="text-sm text-white leading-snug [overflow-wrap:anywhere]">
                     <span style={{ color: COLORS.amber }} className="font-bold">
                       {row.username}
                     </span>{" "}
@@ -3120,7 +3126,9 @@ function HomeTab({ username, matches, predictions, leaderboard, now, onShowLeade
   ];
 
   return (
-    <div style={{ fontFamily: HOME_BODY_FONT }} className="space-y-4 max-w-xl mx-auto">
+    // La marge négative laisse la place aux ombres des cartes avant la coupe horizontale.
+    <div style={{ fontFamily: HOME_BODY_FONT }} className="-mx-4 px-4 overflow-x-hidden">
+      <div className="w-full max-w-xl mx-auto space-y-4">
       {nextMatch ? (
         <NextMatchCard key={nextMatch.id} match={nextMatch} now={now} username={username} />
       ) : (
@@ -3132,6 +3140,7 @@ function HomeTab({ username, matches, predictions, leaderboard, now, onShowLeade
       <BadgesCard badges={badges} />
       <LeaderboardPreview leaderboard={leaderboard} username={username} onShowAll={onShowLeaderboard} />
       <ActivityFeed matches={matches} now={now} />
+      </div>
     </div>
   );
 }
